@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orbit Architect — Gravitation</title>
+<style>
+  :root {
+    --bg: #070b18;
+    --panel: rgba(13, 19, 48, 0.85);
+    --border: rgba(255,255,255,0.10);
+    --violet: #a78bfa;
+    --cyan: #22d3ee;
+    --green: #4ade80;
+    --amber: #fbbf24;
+    --magenta: #f472b6;
+    --text: #e8ecf8;
+    --muted: #93a0c0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); overflow: hidden; height: 100vh;
+    user-select: none; -webkit-user-select: none;
+  }
+  #game { position: fixed; inset: 0; display: block; cursor: crosshair; }
+
+  .hud {
+    position: fixed; z-index: 10; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; backdrop-filter: blur(12px);
+  }
+  #topbar {
+    top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 22px; padding: 10px 22px; white-space: nowrap;
+  }
+  #topbar .home { text-decoration: none; color: var(--muted); font-size: 18px; }
+  #topbar .home:hover { color: var(--violet); }
+  #topbar .title { font-weight: 800; font-size: 15px; }
+  #topbar .title span { color: var(--violet); }
+  .stat { font-size: 13px; color: var(--muted); }
+  .stat b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+  #mission { top: 84px; left: 16px; width: 270px; padding: 16px 18px; }
+  #mission h3 { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--violet); margin-bottom: 8px; }
+  #mission .m-title { font-weight: 800; font-size: 17px; margin-bottom: 6px; }
+  #mission .m-body { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin-bottom: 12px; }
+  .m-progress { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .m-progress i { display: block; height: 100%; width: 0%; border-radius: 4px;
+    background: linear-gradient(90deg, var(--violet), var(--magenta)); transition: width .15s; }
+  #m-note { margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--muted);
+    border-left: 3px solid var(--violet); padding-left: 10px; }
+  #m-note b { color: var(--violet); }
+
+  #console { top: 84px; right: 16px; width: 240px; padding: 16px 18px; font-size: 13px; }
+  #console h3 { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--violet); margin-bottom: 10px; }
+  .c-row { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--muted); }
+  .c-row b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .eq {
+    font-family: "SF Mono", Consolas, monospace; font-size: 12px;
+    background: rgba(255,255,255,.05); border-radius: 8px; padding: 8px 10px; margin-top: 8px;
+    color: var(--text); line-height: 1.5;
+  }
+  .eq b { color: var(--amber); }
+
+  #help {
+    bottom: 20px; left: 50%; transform: translateX(-50%);
+    padding: 10px 24px; font-size: 13px; color: var(--muted); white-space: nowrap;
+  }
+  #help b { color: var(--text); }
+
+  #msg {
+    position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(.9);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 24px;
+    padding: 40px 52px; text-align: center; backdrop-filter: blur(16px); max-width: 460px;
+    opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
+  }
+  #msg.show { opacity: 1; pointer-events: auto; transform: translate(-50%,-50%) scale(1); }
+  #msg h2 { font-size: 30px; margin-bottom: 10px; }
+  #msg .stars { font-size: 28px; letter-spacing: 6px; margin-bottom: 14px; color: var(--amber); }
+  #msg p { color: var(--muted); margin-bottom: 22px; font-size: 15px; line-height: 1.65; }
+  #msg button {
+    padding: 12px 34px; border: none; border-radius: 12px; cursor: pointer;
+    font-size: 15px; font-weight: 800; color: #1c1236;
+    background: linear-gradient(120deg, var(--violet), var(--magenta));
+  }
+  @media (max-width: 900px) { #console { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud" id="topbar">
+  <a class="home" href="../index.html" title="Back to Physics Quest">⌂</a>
+  <div class="title">🛰️ ORBIT <span>ARCHITECT</span></div>
+  <div class="stat">Mission <b id="hud-mission">1</b>/5</div>
+  <div class="stat">Attempts <b id="hud-att">0</b></div>
+  <div class="stat">Score <b id="hud-score">0</b></div>
+</div>
+
+<div class="hud" id="mission">
+  <h3>Mission Briefing</h3>
+  <div class="m-title" id="m-title">—</div>
+  <div class="m-body" id="m-body">—</div>
+  <div class="m-progress"><i id="m-bar"></i></div>
+  <div id="m-note"></div>
+</div>
+
+<div class="hud" id="console">
+  <h3>Flight Console</h3>
+  <div class="c-row"><span>Speed</span><b id="c-v">—</b></div>
+  <div class="c-row"><span>Altitude r</span><b id="c-r">—</b></div>
+  <div class="c-row"><span>Gravity pull</span><b id="c-f">—</b></div>
+  <div class="eq">F = G·M·m / <b>r²</b><br>double r → ¼ the pull</div>
+  <div class="eq" id="eq-circ">circular orbit needs<br>v = √(G·M / r) = <b id="c-vcirc">—</b></div>
+</div>
+
+<div class="hud" id="help"><b>Drag</b> from anywhere in space to aim, <b>release</b> to launch · <b>R</b> reset satellite</div>
+
+<div id="msg">
+  <h2 id="msg-title"></h2>
+  <div class="stars" id="msg-stars"></div>
+  <p id="msg-body"></p>
+  <button id="msg-btn">Next mission →</button>
+</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('game');
+const cx = cv.getContext('2d');
+const DPR = Math.min(devicePixelRatio || 1, 2);
+let W = 0, H = 0;
+function resize() {
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+// ---- Physics ----
+// Units: pixels & seconds. GM tuned for readable orbits.
+const GM = 2.6e6;
+
+function bodies() {
+  const cxp = W / 2, cyp = H / 2;
+  const L = MISSIONS[st.mission];
+  if (L.twin) {
+    const sep = Math.min(W, H) * .22;
+    return [
+      { x: cxp - sep, y: cyp, gm: GM * .55, r: 26, color: '#a78bfa', name: 'Astra' },
+      { x: cxp + sep, y: cyp, gm: GM * .55, r: 26, color: '#f472b6', name: 'Vela' },
+    ];
+  }
+  const arr = [{ x: cxp, y: cyp, gm: GM, r: 34, color: '#a78bfa', name: 'Kepler-P' }];
+  if (L.moon) arr.push({ x: 0, y: 0, gm: GM * .09, r: 12, color: '#93a0c0', name: 'Moonlet', orbit: { R: Math.min(W, H) * .38, w: .25 } });
+  return arr;
+}
+function moonPos(b, t) {
+  return { x: W / 2 + Math.cos(t * b.orbit.w) * b.orbit.R, y: H / 2 + Math.sin(t * b.orbit.w) * b.orbit.R };
+}
+
+// ---- Missions ----
+const MISSIONS = [
+  {
+    title: 'First orbit',
+    body: 'Launch a satellite and make it complete ONE full loop around the planet without crashing or flying off into deep space.',
+    note: '<b>An orbit is falling — and missing.</b> Your satellite falls toward the planet forever, but moves sideways fast enough to keep missing it.',
+    ring: null, revGoal: 1,
+    done: 'One revolution! Your satellite is in free fall the entire time — it just keeps missing the ground.',
+  },
+  {
+    title: 'Thread the ring',
+    body: 'Keep your satellite inside the glowing green ring band for 8 seconds. Too fast → it swings wide. Too slow → gravity drags it down.',
+    note: '<b>One speed per altitude:</b> a circular orbit at radius r needs exactly v = √(GM/r). The console shows it live.',
+    ring: [0.30, 0.40], holdGoal: 8,
+    done: 'Locked in! You found the balance point where sideways speed exactly matches gravity\'s pull. That\'s how we park real satellites.',
+  },
+  {
+    title: 'Stardust sweep',
+    body: 'Five stardust crystals float on an elliptical path. Design ONE orbit that sweeps up all five.',
+    note: '<b>Ellipses are the rule</b>, circles the exception. Kepler\'s 1st law: every orbit is an ellipse with the planet at one focus. Notice you move faster when closer!',
+    ring: null, stars: 5,
+    done: 'All crystals collected! You just used Kepler\'s laws: your satellite sped up near the planet and coasted out slow — sweeping the whole ellipse.',
+  },
+  {
+    title: 'Moonlet flyby',
+    body: 'A small moon circles far out. Fly your satellite within its glow WITHOUT crashing into it — then survive 5 more seconds. Watch your path bend as you pass!',
+    note: '<b>Gravity assist:</b> real spacecraft steal speed from moons and planets by flying close. Voyager toured the solar system on borrowed momentum.',
+    ring: null, moon: true, flyby: true,
+    done: 'Flyby complete! Did you see your trajectory kink near the moonlet? Its gravity bent your path — that\'s a slingshot maneuver.',
+  },
+  {
+    title: 'Binary waltz',
+    body: 'Two stars, one satellite. Complete a full loop around BOTH stars at once — a grand tour of the binary system.',
+    note: '<b>Every mass pulls on every other</b> — Newton\'s law of universal gravitation. With two suns, both pulls add as vectors at every instant. Chaos lives here.',
+    ring: null, twin: true, revGoal: 1,
+    done: 'You waltzed a three-body system! There is no formula for this path — even NASA computes it step by step, exactly like this game does.',
+  },
+];
+
+const st = {
+  mission: 0, attempts: 0, attThisMission: 0, score: 0,
+  sat: null,               // {x,y,vx,vy, trail:[], revAngle, lastAng}
+  drag: null,              // {x0,y0,x1,y1}
+  time: 0,
+  holdT: 0,
+  starsGot: 0, starSeeds: [],
+  flybyDone: false, flybyTimer: 0,
+  particles: [],
+  msgOpen: false, doneAll: false,
+};
+
+const $ = id => document.getElementById(id);
+
+function ringRadii() {
+  const L = MISSIONS[st.mission];
+  if (!L.ring) return null;
+  const base = Math.min(W, H);
+  return [L.ring[0] * base, L.ring[1] * base];
+}
+
+function makeStars() {
+  // stardust crystals along an ellipse
+  st.starSeeds = [];
+  const base = Math.min(W, H);
+  const a = base * .34, b = base * .22, tilt = .5;
+  for (let i = 0; i < 5; i++) {
+    const t = i / 5 * Math.PI * 2 + .4;
+    const ex = a * Math.cos(t), ey = b * Math.sin(t);
+    st.starSeeds.push({
+      x: W / 2 + ex * Math.cos(tilt) - ey * Math.sin(tilt) + a * .35 * Math.cos(tilt),
+      y: H / 2 + ex * Math.sin(tilt) + ey * Math.cos(tilt) + a * .35 * Math.sin(tilt),
+      got: false, ph: Math.random() * 6.28,
+    });
+  }
+}
+
+function resetMissionState() {
+  st.sat = null; st.holdT = 0; st.starsGot = 0; st.flybyDone = false; st.flybyTimer = 0;
+  st.attThisMission = 0;
+  if (MISSIONS[st.mission].stars) makeStars();
+  syncMission();
+}
+
+function syncMission() {
+  const M = MISSIONS[st.mission];
+  $('hud-mission').textContent = st.mission + 1;
+  $('m-title').textContent = M.title;
+  $('m-body').textContent = M.body;
+  $('m-note').innerHTML = M.note;
+  $('hud-att').textContent = st.attempts;
+  $('hud-score').textContent = st.score;
+}
+
+function showMsg(title, stars, body, btn) {
+  st.msgOpen = true;
+  $('msg-title').textContent = title;
+  $('msg-stars').textContent = stars;
+  $('msg-body').textContent = body;
+  $('msg-btn').textContent = btn;
+  $('msg').classList.add('show');
+}
+$('msg-btn').addEventListener('click', () => {
+  $('msg').classList.remove('show');
+  st.msgOpen = false;
+  if (st.doneAll) { st.doneAll = false; st.mission = 0; st.score = 0; st.attempts = 0; }
+  resetMissionState();
+});
+
+function missionClear() {
+  const M = MISSIONS[st.mission];
+  const s = st.attThisMission <= 1 ? 3 : st.attThisMission <= 3 ? 2 : 1;
+  st.score += s * 100;
+  const stars = '★'.repeat(s) + '☆'.repeat(3 - s);
+  if (st.mission < MISSIONS.length - 1) {
+    st.mission++;
+    showMsg('✅ Mission complete!', stars, M.done, 'Next mission →');
+  } else {
+    st.doneAll = true;
+    showMsg('🏆 Master Architect!', stars,
+      M.done + ` Final score: ${st.score}. You\'ve orbited, threaded, swept, slung, and waltzed. Fly again?`, 'Restart ↻');
+  }
+  syncMission();
+}
+
+// ---- Input: drag to launch ----
+function evPos(e) { return { x: e.clientX, y: e.clientY }; }
+cv.addEventListener('pointerdown', e => {
+  if (st.msgOpen) return;
+  const p = evPos(e);
+  st.drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+});
+addEventListener('pointermove', e => {
+  if (st.drag) { const p = evPos(e); st.drag.x1 = p.x; st.drag.y1 = p.y; }
+});
+addEventListener('pointerup', () => {
+  if (!st.drag) return;
+  const d = st.drag; st.drag = null;
+  const dx = d.x0 - d.x1, dy = d.y0 - d.y1;       // slingshot: pull back, launch forward
+  if (Math.hypot(dx, dy) < 12) return;             // ignore taps
+  launch(d.x0, d.y0, dx * 1.6, dy * 1.6);
+});
+addEventListener('keydown', e => {
+  if (st.msgOpen) { if (e.key === 'Enter') $('msg-btn').click(); return; }
+  if (e.key === 'r' || e.key === 'R') st.sat = null;
+});
+
+function launch(x, y, vx, vy) {
+  const bs = liveBodies();
+  for (const b of bs) if (Math.hypot(x - b.x, y - b.y) < b.r + 10) return; // can't spawn inside a planet
+  st.sat = { x, y, vx, vy, trail: [], revAngle: 0, lastAng: null };
+  st.attempts++; st.attThisMission++;
+  st.holdT = 0;
+  if (MISSIONS[st.mission].stars) st.starSeeds.forEach(s => s.got = false), st.starsGot = 0;
+  syncMission();
+}
+
+// ---- Simulation ----
+function liveBodies() {
+  const bs = bodies();
+  for (const b of bs) if (b.orbit) { const p = moonPos(b, st.time); b.x = p.x; b.y = p.y; }
+  return bs;
+}
+
+function accel(x, y, bs) {
+  let ax = 0, ay = 0;
+  for (const b of bs) {
+    const dx = b.x - x, dy = b.y - y;
+    const r2 = dx * dx + dy * dy, r = Math.sqrt(r2);
+    const a = b.gm / (r2 * r);        // gm/r² in direction (dx,dy)/r
+    ax += dx * a; ay += dy * a;
+  }
+  return [ax, ay];
+}
+
+function boom(x, y, color, n = 30) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 160;
+    st.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, decay: .9 + Math.random(), color });
+  }
+}
+
+function step(dt) {
+  st.time += dt;
+  const bs = liveBodies();
+  const M = MISSIONS[st.mission];
+  const s = st.sat;
+
+  if (s) {
+    const sub = 8, h = dt / sub;
+    let dead = false;
+    for (let i = 0; i < sub && !dead; i++) {
+      const [ax, ay] = accel(s.x, s.y, bs);
+      s.vx += ax * h; s.vy += ay * h;
+      s.x += s.vx * h; s.y += s.vy * h;
+      for (const b of bs) {
+        if (Math.hypot(s.x - b.x, s.y - b.y) < b.r + 5) {
+          boom(s.x, s.y, '#f472b6'); dead = true;
+        }
+      }
+    }
+    const cxp = W / 2, cyp = H / 2;
+    const rC = Math.hypot(s.x - cxp, s.y - cyp);
+    if (rC > Math.max(W, H) * 1.1) { dead = true; }   // escaped
+
+    if (dead) { st.sat = null; st.holdT = 0; }
+    else {
+      if (s.trail.length === 0 || Math.hypot(s.x - s.trail[s.trail.length-1][0], s.y - s.trail[s.trail.length-1][1]) > 4)
+        s.trail.push([s.x, s.y]);
+      if (s.trail.length > 700) s.trail.shift();
+
+      // revolution tracking around system center
+      const ang = Math.atan2(s.y - cyp, s.x - cxp);
+      if (s.lastAng !== null) {
+        let d = ang - s.lastAng;
+        if (d > Math.PI) d -= 2 * Math.PI;
+        if (d < -Math.PI) d += 2 * Math.PI;
+        s.revAngle += d;
+      }
+      s.lastAng = ang;
+
+      // ring hold
+      const rr = ringRadii();
+      if (rr && rC > rr[0] && rC < rr[1]) st.holdT += dt; else if (rr) st.holdT = 0;
+
+      // stars
+      if (M.stars) for (const sd of st.starSeeds) {
+        if (!sd.got && Math.hypot(s.x - sd.x, s.y - sd.y) < 16) {
+          sd.got = true; st.starsGot++;
+          boom(sd.x, sd.y, '#fbbf24', 16);
+        }
+      }
+
+      // flyby
+      if (M.flyby) {
+        const moon = bs.find(b => b.orbit);
+        if (moon && !st.flybyDone && Math.hypot(s.x - moon.x, s.y - moon.y) < 60) st.flybyDone = true;
+        if (st.flybyDone) st.flybyTimer += dt;
+      }
+    }
+  }
+
+  // particles
+  for (const q of st.particles) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= q.decay * dt; }
+  st.particles = st.particles.filter(q => q.life > 0);
+
+  // progress
+  let prog = 0;
+  if (M.revGoal) prog = s ? Math.min(1, Math.abs(s.revAngle) / (2 * Math.PI * M.revGoal)) : 0;
+  if (M.holdGoal) prog = Math.min(1, st.holdT / M.holdGoal);
+  if (M.stars) prog = st.starsGot / M.stars;
+  if (M.flyby) prog = st.flybyDone ? Math.min(1, .4 + .6 * st.flybyTimer / 5) : 0;
+  $('m-bar').style.width = (prog * 100).toFixed(1) + '%';
+  if (prog >= 1 && !st.msgOpen) missionClear();
+
+  // console
+  if (s) {
+    const b0 = bs[0];
+    const r = Math.hypot(s.x - W/2, s.y - H/2);
+    const v = Math.hypot(s.vx, s.vy);
+    $('c-v').textContent = v.toFixed(0) + ' px/s';
+    $('c-r').textContent = r.toFixed(0) + ' px';
+    $('c-f').textContent = (bs.reduce((acc, b) => acc + b.gm / ((s.x-b.x)**2 + (s.y-b.y)**2), 0)).toFixed(1) + ' px/s²';
+    const gmTotal = bs.reduce((acc, b) => acc + b.gm, 0);
+    $('c-vcirc').textContent = Math.sqrt(gmTotal / r).toFixed(0) + ' px/s';
+  } else {
+    $('c-v').textContent = $('c-r').textContent = $('c-f').textContent = $('c-vcirc').textContent = '—';
+  }
+}
+
+// ---- Prediction while dragging ----
+function predict(x, y, vx, vy, bs) {
+  const pts = [];
+  let px = x, py = y, pvx = vx, pvy = vy;
+  const h = 1 / 60;
+  for (let i = 0; i < 900; i++) {
+    const [ax, ay] = accel(px, py, bs);
+    pvx += ax * h; pvy += ay * h;
+    px += pvx * h; py += pvy * h;
+    if (i % 4 === 0) pts.push([px, py]);
+    for (const b of bs) if (Math.hypot(px - b.x, py - b.y) < b.r + 5) return { pts, end: 'crash' };
+    if (Math.hypot(px - W/2, py - H/2) > Math.max(W, H) * 1.1) return { pts, end: 'escape' };
+  }
+  return { pts, end: 'orbit' };
+}
+
+// ---- Render ----
+let starCache = null;
+function drawBackdrop() {
+  const bg = cx.createRadialGradient(W/2, H/2, 50, W/2, H/2, Math.max(W,H)*.75);
+  bg.addColorStop(0, '#101736'); bg.addColorStop(1, '#070b18');
+  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+  if (!starCache || starCache.w !== W) {
+    starCache = { w: W, pts: [] };
+    for (let i = 0; i < 140; i++)
+      starCache.pts.push([Math.random() * W, Math.random() * H, Math.random() * 1.3 + .3, Math.random() * 6.28]);
+  }
+  const t = performance.now() / 1000;
+  for (const [x, y, r, ph] of starCache.pts) {
+    cx.globalAlpha = .25 + .4 * (Math.sin(t + ph) * .5 + .5);
+    cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2);
+    cx.fillStyle = '#c8dcff'; cx.fill();
+  }
+  cx.globalAlpha = 1;
+}
+
+function drawBody(b) {
+  const grad = cx.createRadialGradient(b.x - b.r*.3, b.y - b.r*.3, b.r*.1, b.x, b.y, b.r);
+  grad.addColorStop(0, '#ffffff'); grad.addColorStop(.25, b.color); grad.addColorStop(1, '#1c1236');
+  cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  cx.fillStyle = grad;
+  cx.shadowColor = b.color; cx.shadowBlur = 34; cx.fill(); cx.shadowBlur = 0;
+  cx.font = '11px sans-serif'; cx.textAlign = 'center'; cx.fillStyle = 'rgba(147,160,192,.85)';
+  cx.fillText(b.name, b.x, b.y + b.r + 16);
+}
+
+function draw() {
+  drawBackdrop();
+  const bs = liveBodies();
+  const M = MISSIONS[st.mission];
+
+  // target ring
+  const rr = ringRadii();
+  if (rr) {
+    cx.beginPath(); cx.arc(W/2, H/2, (rr[0]+rr[1])/2, 0, Math.PI*2);
+    cx.strokeStyle = st.holdT > 0 ? 'rgba(74,222,128,.55)' : 'rgba(74,222,128,.28)';
+    cx.lineWidth = rr[1] - rr[0];
+    cx.stroke();
+    cx.lineWidth = 1;
+  }
+  // moon orbit path
+  for (const b of bs) if (b.orbit) {
+    cx.beginPath(); cx.arc(W/2, H/2, b.orbit.R, 0, Math.PI*2);
+    cx.strokeStyle = 'rgba(147,160,192,.18)'; cx.setLineDash([4, 8]); cx.stroke(); cx.setLineDash([]);
+    // flyby glow zone
+    if (M.flyby) {
+      cx.beginPath(); cx.arc(b.x, b.y, 60, 0, Math.PI*2);
+      cx.fillStyle = st.flybyDone ? 'rgba(74,222,128,.10)' : 'rgba(251,191,36,.10)';
+      cx.fill();
+      cx.strokeStyle = st.flybyDone ? 'rgba(74,222,128,.45)' : 'rgba(251,191,36,.45)';
+      cx.setLineDash([3, 6]); cx.stroke(); cx.setLineDash([]);
+    }
+  }
+
+  for (const b of bs) drawBody(b);
+
+  // stardust crystals
+  if (M.stars) {
+    const t = performance.now() / 400;
+    for (const sd of st.starSeeds) {
+      if (sd.got) continue;
+      const p = 1 + Math.sin(t + sd.ph) * .25;
+      cx.save();
+      cx.translate(sd.x, sd.y); cx.rotate(t * .5 + sd.ph); cx.scale(p, p);
+      cx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const R = i % 2 ? 4 : 10, a = i / 8 * Math.PI * 2;
+        cx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * R, Math.sin(a) * R);
+      }
+      cx.closePath();
+      cx.fillStyle = '#fbbf24'; cx.shadowColor = '#fbbf24'; cx.shadowBlur = 14; cx.fill();
+      cx.restore();
+    }
+    cx.shadowBlur = 0;
+  }
+
+  // drag aim + prediction
+  if (st.drag) {
+    const d = st.drag;
+    const vx = (d.x0 - d.x1) * 1.6, vy = (d.y0 - d.y1) * 1.6;
+    // rubber band
+    cx.strokeStyle = 'rgba(244,114,182,.6)'; cx.lineWidth = 2; cx.setLineDash([4, 5]);
+    cx.beginPath(); cx.moveTo(d.x0, d.y0); cx.lineTo(d.x1, d.y1); cx.stroke(); cx.setLineDash([]);
+    // launch point
+    cx.beginPath(); cx.arc(d.x0, d.y0, 6, 0, Math.PI*2); cx.fillStyle = '#f472b6'; cx.fill();
+    // predicted path
+    if (Math.hypot(vx, vy) > 15) {
+      const pr = predict(d.x0, d.y0, vx, vy, bs);
+      cx.strokeStyle = pr.end === 'crash' ? 'rgba(244,63,94,.7)' : pr.end === 'escape' ? 'rgba(251,191,36,.6)' : 'rgba(34,211,238,.7)';
+      cx.lineWidth = 1.8; cx.setLineDash([2, 6]);
+      cx.beginPath();
+      pr.pts.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]));
+      cx.stroke(); cx.setLineDash([]);
+      cx.font = '700 12px sans-serif'; cx.textAlign = 'left'; cx.fillStyle = cx.strokeStyle;
+      const lbl = pr.end === 'crash' ? '💥 impact' : pr.end === 'escape' ? '↗ escapes!' : '◎ orbit';
+      cx.fillText(lbl + '  ·  v₀ = ' + Math.hypot(vx, vy).toFixed(0) + ' px/s', d.x1 + 14, d.y1 - 8);
+    }
+  }
+
+  // satellite
+  const s = st.sat;
+  if (s) {
+    // trail with fade
+    for (let i = 1; i < s.trail.length; i++) {
+      cx.strokeStyle = `rgba(34,211,238,${(i / s.trail.length) * .8})`;
+      cx.lineWidth = 2;
+      cx.beginPath();
+      cx.moveTo(s.trail[i-1][0], s.trail[i-1][1]);
+      cx.lineTo(s.trail[i][0], s.trail[i][1]);
+      cx.stroke();
+    }
+    // gravity vector
+    const [ax, ay] = accel(s.x, s.y, bs);
+    const am = Math.hypot(ax, ay);
+    if (am > 1) {
+      const sc = Math.min(50, am * .6) / am;
+      cx.strokeStyle = 'rgba(244,114,182,.8)'; cx.lineWidth = 2;
+      cx.beginPath(); cx.moveTo(s.x, s.y); cx.lineTo(s.x + ax*sc, s.y + ay*sc); cx.stroke();
+    }
+    // body
+    cx.save();
+    cx.translate(s.x, s.y);
+    cx.rotate(Math.atan2(s.vy, s.vx));
+    cx.fillStyle = '#e8ecf8';
+    cx.beginPath(); cx.roundRect(-7, -4, 14, 8, 3); cx.fill();
+    cx.fillStyle = '#22d3ee';
+    cx.fillRect(-13, -9, 5, 18); cx.fillRect(8, -9, 5, 18);   // solar panels
+    cx.restore();
+    cx.shadowBlur = 0;
+  }
+
+  // particles
+  for (const q of st.particles) {
+    cx.globalAlpha = Math.max(0, q.life);
+    cx.beginPath(); cx.arc(q.x, q.y, 2.6, 0, Math.PI * 2);
+    cx.fillStyle = q.color; cx.fill();
+  }
+  cx.globalAlpha = 1;
+}
+
+// ---- Main loop ----
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000);
+  last = now;
+  if (!st.msgOpen) step(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+resetMissionState();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
