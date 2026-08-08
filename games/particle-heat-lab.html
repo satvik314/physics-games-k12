@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Particle Heat Lab — Thermodynamics</title>
+<style>
+  :root {
+    --bg: #070b18;
+    --panel: rgba(13, 19, 48, 0.85);
+    --border: rgba(255,255,255,0.10);
+    --amber: #fbbf24;
+    --orange: #fb923c;
+    --ice: #7dd3fc;
+    --cyan: #22d3ee;
+    --green: #4ade80;
+    --magenta: #f472b6;
+    --text: #e8ecf8;
+    --muted: #93a0c0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); overflow: hidden; height: 100vh;
+    user-select: none; -webkit-user-select: none;
+  }
+  #game { position: fixed; inset: 0; display: block; }
+
+  .hud {
+    position: fixed; z-index: 10; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; backdrop-filter: blur(12px);
+  }
+  #topbar {
+    top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 22px; padding: 10px 22px; white-space: nowrap;
+  }
+  #topbar .home { text-decoration: none; color: var(--muted); font-size: 18px; }
+  #topbar .home:hover { color: var(--amber); }
+  #topbar .title { font-weight: 800; font-size: 15px; }
+  #topbar .title span { color: var(--amber); }
+  .stat { font-size: 13px; color: var(--muted); }
+  .stat b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+  /* Mission panel */
+  #mission { top: 84px; left: 16px; width: 280px; padding: 16px 18px; }
+  #mission h3 { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--amber); margin-bottom: 8px; }
+  #mission .m-title { font-weight: 800; font-size: 17px; margin-bottom: 6px; }
+  #mission .m-body { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin-bottom: 12px; }
+  .m-progress { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .m-progress i { display: block; height: 100%; width: 0%; border-radius: 4px;
+    background: linear-gradient(90deg, var(--amber), var(--orange)); transition: width .2s; }
+  #m-count { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+  /* Console */
+  #console { top: 84px; right: 16px; width: 250px; padding: 16px 18px; font-size: 13px; }
+  #console h3 { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--amber); margin-bottom: 10px; }
+  .c-row { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--muted); }
+  .c-row b { color: var(--text); font-variant-numeric: tabular-nums; }
+  #c-state b { font-weight: 800; }
+  .latent { margin-top: 10px; }
+  .latent .lbl { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .latent .bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .latent .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--ice), var(--magenta)); transition: width .1s; }
+  .keynote { margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--muted);
+    border-left: 3px solid var(--amber); padding-left: 10px; }
+  .keynote b { color: var(--amber); }
+
+  /* Heat controls */
+  #heatctl {
+    bottom: 20px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 14px; padding: 12px 14px;
+  }
+  .heatbtn {
+    width: 130px; padding: 14px 0; border: 1px solid var(--border); border-radius: 14px;
+    cursor: pointer; font-size: 15px; font-weight: 800; color: var(--text);
+    background: rgba(255,255,255,.05); transition: transform .1s, background .15s, box-shadow .15s;
+    touch-action: none;
+  }
+  #btn-heat:hover, #btn-heat.on { background: rgba(251,146,60,.25); box-shadow: 0 0 24px rgba(251,146,60,.35); border-color: rgba(251,146,60,.7); }
+  #btn-cool:hover, #btn-cool.on { background: rgba(125,211,252,.22); box-shadow: 0 0 24px rgba(125,211,252,.35); border-color: rgba(125,211,252,.7); }
+  .heatbtn:active { transform: scale(.96); }
+  .heatbtn small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  #msg {
+    position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(.9);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 24px;
+    padding: 40px 52px; text-align: center; backdrop-filter: blur(16px); max-width: 460px;
+    opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
+  }
+  #msg.show { opacity: 1; pointer-events: auto; transform: translate(-50%,-50%) scale(1); }
+  #msg h2 { font-size: 30px; margin-bottom: 12px; }
+  #msg p { color: var(--muted); margin-bottom: 22px; font-size: 15px; line-height: 1.65; }
+  #msg p b { color: var(--amber); }
+  #msg button {
+    padding: 12px 34px; border: none; border-radius: 12px; cursor: pointer;
+    font-size: 15px; font-weight: 800; color: #2a1600;
+    background: linear-gradient(120deg, var(--amber), var(--orange));
+  }
+  @media (max-width: 900px) {
+    #console { display: none; }
+    #mission { width: 230px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud" id="topbar">
+  <a class="home" href="../index.html" title="Back to Physics Quest">⌂</a>
+  <div class="title">🔥 PARTICLE <span>HEAT LAB</span></div>
+  <div class="stat">Mission <b id="hud-mission">1</b>/6</div>
+  <div class="stat">Temp <b id="hud-temp">−40°C</b></div>
+</div>
+
+<div class="hud" id="mission">
+  <h3>Current Mission</h3>
+  <div class="m-title" id="m-title">—</div>
+  <div class="m-body" id="m-body">—</div>
+  <div class="m-progress"><i id="m-bar"></i></div>
+  <div id="m-count"></div>
+</div>
+
+<div class="hud" id="console">
+  <h3>Thermo Console</h3>
+  <div class="c-row"><span>Temperature</span><b id="c-temp">−40.0 °C</b></div>
+  <div class="c-row"><span>Avg particle speed</span><b id="c-speed">—</b></div>
+  <div class="c-row" id="c-state"><span>State</span><b>SOLID</b></div>
+  <div class="c-row"><span>Heat added</span><b id="c-energy">0 kJ</b></div>
+  <div class="latent" id="latent-wrap" style="display:none">
+    <div class="lbl"><span id="latent-lbl">Latent heat (melting)</span><span id="latent-pct">0%</span></div>
+    <div class="bar"><i id="latent-bar"></i></div>
+  </div>
+  <div class="keynote" id="keynote">
+    <b>Kinetic theory:</b> temperature measures how fast particles jiggle. Faster jiggle = hotter stuff.
+  </div>
+</div>
+
+<div class="hud" id="heatctl">
+  <button class="heatbtn" id="btn-cool">❄️ COOL<small>hold — or press C</small></button>
+  <button class="heatbtn" id="btn-heat">🔥 HEAT<small>hold — or press H</small></button>
+</div>
+
+<div id="msg">
+  <h2 id="msg-title"></h2>
+  <p id="msg-body"></p>
+  <button id="msg-btn">Continue →</button>
+</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('game');
+const cx = cv.getContext('2d');
+const DPR = Math.min(devicePixelRatio || 1, 2);
+let W = 0, H = 0;
+function resize() {
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+// ---- Chamber geometry (recomputed each frame from W/H) ----
+function chamber() {
+  const w = Math.min(W * .42, 520), h = Math.min(H * .58, 480);
+  return { x: (W - w) / 2, y: (H - h) / 2 + 14, w, h };
+}
+
+// ---- Thermo model ----
+// T in °C. Phase changes at 0 (melt) and 100 (boil) with latent "fraction" bars.
+const T_MIN = -60, T_MAX = 160;
+const HEAT_RATE = 26;        // °C per second of held heat (outside plateaus)
+const LATENT_MELT = 1.1;     // seconds of heating to cross the melt plateau
+const LATENT_BOIL = 2.2;     // boiling takes more energy — that's real physics
+const N = 90;
+
+const sim = {
+  T: -40,
+  meltFrac: 0,   // 0 = all solid at 0°C, 1 = all liquid
+  boilFrac: 0,   // 0 = all liquid at 100°C, 1 = all gas
+  heatIn: 0,     // cumulative kJ added (display only)
+  heating: false, cooling: false,
+  particles: [],
+  holdTimer: 0,  // for "hold a temperature" missions
+  flash: 0,
+  mission: 0, msgOpen: false, done: false,
+};
+
+// One particle per lattice slot. state: 0 solid, 1 liquid, 2 gas (per-particle for mixed phases)
+function initParticles() {
+  sim.particles = [];
+  const cols = 10, rows = Math.ceil(N / cols);
+  for (let i = 0; i < N; i++) {
+    const c = i % cols, r = Math.floor(i / cols);
+    sim.particles.push({
+      // lattice site in chamber-relative coords [0..1]
+      lx: (c + .5 + (r % 2) * .5) / (cols + .5),
+      ly: 1 - (r + .6) / (rows + 6),
+      x: 0, y: 0, vx: 0, vy: 0,
+      state: 0,
+      placed: false,
+      jig: Math.random() * Math.PI * 2,
+    });
+  }
+}
+initParticles();
+
+function stateName() {
+  if (sim.boilFrac >= 1) return 'GAS';
+  if (sim.boilFrac > 0) return 'BOILING';
+  if (sim.meltFrac >= 1) return 'LIQUID';
+  if (sim.meltFrac > 0) return 'MELTING';
+  return 'SOLID';
+}
+const STATE_COLOR = { SOLID: '#7dd3fc', MELTING: '#a5b4fc', LIQUID: '#22d3ee', BOILING: '#f472b6', GAS: '#fb923c' };
+
+// ---- Missions ----
+const MISSIONS = [
+  {
+    title: 'Wake the molecules',
+    body: 'This block of ice is at −40°C. Hold 🔥 HEAT and watch the molecules vibrate faster. Bring it up to 0°C — the melting point.',
+    note: '<b>Temperature = motion.</b> Even in solid ice, molecules never sit still — they vibrate in place around fixed positions.',
+    check: () => sim.T >= -0.5 && sim.meltFrac === 0 ? 1 : (sim.T - (-40)) / 40,
+    onDone: 'You hit the melting point! Notice the molecules are still locked in a crystal — for now.',
+  },
+  {
+    title: 'Melt the crystal',
+    body: 'Keep heating. Watch the thermometer: while ice melts, the temperature REFUSES to rise. Where is the energy going?',
+    note: '<b>Latent heat:</b> during melting, every joule goes into breaking bonds between molecules — not into speed. That\'s why the temperature plateaus.',
+    check: () => sim.meltFrac,
+    onDone: 'All melted! The energy you added broke the crystal lattice apart instead of raising the temperature. That hidden energy is called latent heat.',
+  },
+  {
+    title: 'Brew perfection: 80°C',
+    body: 'A master tea brewer needs water at exactly 80°C (±3°). Get it there and HOLD it steady for 3 seconds. Overshoot and you\'ll have to cool back down!',
+    note: '<b>Thermal control</b> is how kettles, ovens, and your own body work — add heat, lose heat, balance.',
+    check: () => {
+      const inBand = Math.abs(sim.T - 80) <= 3 && sim.meltFrac >= 1 && sim.boilFrac === 0;
+      return inBand ? Math.min(1, sim.holdTimer / 3) : 0;
+    },
+    usesHold: t => Math.abs(t - 80) <= 3,
+    onDone: 'Perfect brew! You just did what a thermostat does — balanced heating and cooling around a set point.',
+  },
+  {
+    title: 'Boil it away',
+    body: 'Now push to 100°C and keep the heat coming. Boiling has a plateau too — and it\'s LONGER than melting. Turn every molecule to gas.',
+    note: '<b>Boiling ≠ getting hotter.</b> At 100°C the energy rips molecules apart from each other completely. It takes ~7× more energy to boil water than to melt ice.',
+    check: () => sim.boilFrac,
+    onDone: 'Fully vaporized! Gas molecules fly free across the whole chamber — no bonds left, just speed.',
+  },
+  {
+    title: 'Superheat the steam',
+    body: 'Keep heating the gas to 140°C. Watch the pressure gauge — faster molecules hammer the walls harder and more often.',
+    note: '<b>Gas pressure</b> is nothing but trillions of tiny collisions. Hotter gas → faster molecules → harder, more frequent wall hits → higher pressure.',
+    check: () => sim.boilFrac >= 1 ? Math.max(0, Math.min(1, (sim.T - 100) / 40)) : 0,
+    onDone: 'That\'s why sealed containers explode when overheated — pressure is just molecular bombardment.',
+  },
+  {
+    title: 'The big freeze',
+    body: 'Grand finale: hold ❄️ COOL and take it ALL the way back down. Condense the gas, freeze the liquid, and rebuild the crystal at −40°C.',
+    note: '<b>Cooling is just heat leaving.</b> Every phase change runs in reverse: condensing and freezing RELEASE the latent heat you put in.',
+    check: () => {
+      // full reverse journey: from 140 down to -40
+      if (sim.boilFrac > 0) return 0.35 * (1 - sim.boilFrac);
+      if (sim.meltFrac > 0) return 0.35 + 0.35 * (1 - sim.meltFrac);
+      return 0.7 + 0.3 * Math.max(0, Math.min(1, (0 - sim.T) / 40));
+    },
+    onDone: 'Crystal rebuilt! You just ran the entire water cycle in a box — the same physics as clouds, rain, and ice caps.',
+  },
+];
+
+const $ = id => document.getElementById(id);
+
+function showMsg(title, body, btn) {
+  sim.msgOpen = true;
+  $('msg-title').textContent = title;
+  $('msg-body').textContent = body;
+  $('msg-btn').textContent = btn;
+  $('msg').classList.add('show');
+}
+$('msg-btn').addEventListener('click', () => {
+  $('msg').classList.remove('show');
+  sim.msgOpen = false;
+  if (sim.done) {
+    sim.done = false; sim.mission = 0;
+    sim.T = -40; sim.meltFrac = 0; sim.boilFrac = 0; sim.heatIn = 0; sim.holdTimer = 0;
+    initParticles();
+  }
+  syncMission();
+});
+
+function syncMission() {
+  const M = MISSIONS[sim.mission];
+  $('hud-mission').textContent = sim.mission + 1;
+  $('m-title').textContent = M.title;
+  $('m-body').textContent = M.body;
+  $('keynote').innerHTML = M.note;
+  sim.holdTimer = 0;
+}
+syncMission();
+
+// ---- Input ----
+function bindHold(btn, prop) {
+  const el = $(btn);
+  const on  = e => { e.preventDefault(); sim[prop] = true;  el.classList.add('on'); };
+  const off = () => { sim[prop] = false; el.classList.remove('on'); };
+  el.addEventListener('pointerdown', on);
+  addEventListener('pointerup', off);
+  el.addEventListener('pointerleave', off);
+}
+bindHold('btn-heat', 'heating');
+bindHold('btn-cool', 'cooling');
+addEventListener('keydown', e => {
+  if (sim.msgOpen) { if (e.key === 'Enter') $('msg-btn').click(); return; }
+  if (e.key === 'h' || e.key === 'H') { sim.heating = true; $('btn-heat').classList.add('on'); }
+  if (e.key === 'c' || e.key === 'C') { sim.cooling = true; $('btn-cool').classList.add('on'); }
+});
+addEventListener('keyup', e => {
+  if (e.key === 'h' || e.key === 'H') { sim.heating = false; $('btn-heat').classList.remove('on'); }
+  if (e.key === 'c' || e.key === 'C') { sim.cooling = false; $('btn-cool').classList.remove('on'); }
+});
+
+// ---- Thermo step: heat flows into T, or into latent bars at plateaus ----
+function thermoStep(dt) {
+  let q = 0;
+  if (sim.heating) q += HEAT_RATE * dt;
+  if (sim.cooling) q -= HEAT_RATE * dt;
+  if (q === 0) return;
+  sim.heatIn = Math.max(0, sim.heatIn + q * 2.1);
+
+  if (q > 0) { // heating
+    if (sim.T < 0) { sim.T = Math.min(0, sim.T + q); sim.flash = 0; }
+    else if (sim.meltFrac < 1) { sim.meltFrac = Math.min(1, sim.meltFrac + q / (HEAT_RATE * LATENT_MELT)); sim.T = 0; sim.flash = 1; }
+    else if (sim.T < 100) { sim.T = Math.min(100, sim.T + q); sim.flash = 0; }
+    else if (sim.boilFrac < 1) { sim.boilFrac = Math.min(1, sim.boilFrac + q / (HEAT_RATE * LATENT_BOIL)); sim.T = 100; sim.flash = 1; }
+    else sim.T = Math.min(T_MAX, sim.T + q);
+  } else { // cooling
+    const qq = -q;
+    if (sim.T > 100) sim.T = Math.max(100, sim.T - qq);
+    else if (sim.boilFrac > 0) { sim.boilFrac = Math.max(0, sim.boilFrac - qq / (HEAT_RATE * LATENT_BOIL)); sim.T = 100; sim.flash = 1; }
+    else if (sim.T > 0) sim.T = Math.max(0, sim.T - qq);
+    else if (sim.meltFrac > 0) { sim.meltFrac = Math.max(0, sim.meltFrac - qq / (HEAT_RATE * LATENT_MELT)); sim.T = 0; sim.flash = 1; }
+    else sim.T = Math.max(T_MIN, sim.T - qq);
+  }
+}
+
+// ---- Particle dynamics ----
+// Per-particle state assignment from meltFrac/boilFrac (particles melt bottom-up, boil top-down)
+function assignStates() {
+  // Particle index maps to lattice fill order (low index = bottom row), so
+  // melting and boiling both sweep upward through the block — reads naturally.
+  const ps = sim.particles;
+  const nLiquid = Math.round(sim.meltFrac * N);
+  const nGas = Math.round(sim.boilFrac * N);
+  const g = nGas, l = Math.max(0, nLiquid - nGas);
+  for (let i = 0; i < N; i++) {
+    if (i < g) ps[i].state = 2;
+    else if (i < g + l) ps[i].state = 1;
+    else ps[i].state = 0;
+  }
+}
+
+function particleStep(dt) {
+  const C = chamber();
+  assignStates();
+  // target speed from temperature (px/s), floor so absolute zero isn't reached visually
+  const Tn = (sim.T - T_MIN) / (T_MAX - T_MIN);           // 0..1
+  const vSolid = 10 + 55 * Tn;
+  const vLiquid = 45 + 150 * Tn;
+  const vGas = 120 + 340 * Tn;
+
+  for (const p of sim.particles) {
+    if (!p.placed) { p.x = C.x + p.lx * C.w; p.y = C.y + p.ly * C.h; p.placed = true; }
+
+    if (p.state === 0) {
+      // spring to lattice site + thermal jiggle
+      const tx = C.x + p.lx * C.w, ty = C.y + p.ly * C.h;
+      p.vx += (tx - p.x) * 26 * dt - p.vx * 6 * dt;
+      p.vy += (ty - p.y) * 26 * dt - p.vy * 6 * dt;
+      p.jig += dt * (4 + 26 * Tn);
+      p.vx += Math.cos(p.jig * 1.7) * vSolid * dt * 14;
+      p.vy += Math.sin(p.jig * 2.3) * vSolid * dt * 14;
+    } else {
+      const vTarget = p.state === 1 ? vLiquid : vGas;
+      // thermostat: relax current speed toward target
+      const v = Math.hypot(p.vx, p.vy) || 1;
+      const k = 1 + (vTarget / v - 1) * Math.min(1, dt * 3);
+      p.vx *= k; p.vy *= k;
+      // random thermal kicks
+      p.vx += (Math.random() - .5) * vTarget * dt * 6;
+      p.vy += (Math.random() - .5) * vTarget * dt * 6;
+      if (p.state === 1) {
+        p.vy += 300 * dt;               // gravity pools liquid at the bottom
+        // weak cohesion toward center-bottom
+        p.vx += (C.x + C.w / 2 - p.x) * .3 * dt;
+      }
+    }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+
+    // walls
+    const r = 7;
+    if (p.x < C.x + r) { p.x = C.x + r; p.vx = Math.abs(p.vx); }
+    if (p.x > C.x + C.w - r) { p.x = C.x + C.w - r; p.vx = -Math.abs(p.vx); }
+    if (p.y < C.y + r) { p.y = C.y + r; p.vy = Math.abs(p.vy); }
+    if (p.y > C.y + C.h - r) { p.y = C.y + C.h - r; p.vy = -Math.abs(p.vy) * (p.state === 1 ? .35 : 1); }
+  }
+}
+
+// ---- Mission progress ----
+function missionStep(dt) {
+  const M = MISSIONS[sim.mission];
+  if (M.usesHold) sim.holdTimer = M.usesHold(sim.T) ? sim.holdTimer + dt : 0;
+  const prog = Math.max(0, Math.min(1, M.check()));
+  $('m-bar').style.width = (prog * 100).toFixed(1) + '%';
+  $('m-count').textContent = M.usesHold && sim.holdTimer > 0
+    ? `Holding… ${sim.holdTimer.toFixed(1)} / 3.0 s` : '';
+  if (prog >= 1 && !sim.msgOpen) {
+    if (sim.mission < MISSIONS.length - 1) {
+      showMsg('✅ ' + M.title, M.onDone, 'Next mission →');
+      sim.mission++;
+    } else {
+      sim.done = true;
+      showMsg('🏆 Lab complete!', M.onDone + ' You\'ve mastered kinetic theory, latent heat, and phase changes. Run it again?', 'Restart ↻');
+    }
+  }
+}
+
+// ---- HUD sync ----
+function syncHud() {
+  const name = stateName();
+  const t1 = Math.round(sim.T * 10) / 10, t0 = Math.round(sim.T);
+  $('hud-temp').textContent = (t0 < 0 ? '−' : '') + Math.abs(t0) + '°C';
+  $('c-temp').textContent = (t1 < 0 ? '−' : '') + Math.abs(t1).toFixed(1) + ' °C';
+  let sum = 0; for (const p of sim.particles) sum += Math.hypot(p.vx, p.vy);
+  $('c-speed').textContent = (sum / N).toFixed(0) + ' px/s';
+  const st = $('c-state').querySelector('b');
+  st.textContent = name; st.style.color = STATE_COLOR[name];
+  $('c-energy').textContent = sim.heatIn.toFixed(0) + ' kJ';
+
+  const inMelt = name === 'MELTING', inBoil = name === 'BOILING';
+  const wrap = $('latent-wrap');
+  if (inMelt || inBoil) {
+    wrap.style.display = '';
+    $('latent-lbl').textContent = inMelt ? 'Latent heat (melting)' : 'Latent heat (boiling)';
+    const f = inMelt ? sim.meltFrac : sim.boilFrac;
+    $('latent-bar').style.width = (f * 100).toFixed(1) + '%';
+    $('latent-pct').textContent = (f * 100).toFixed(0) + '%';
+  } else wrap.style.display = 'none';
+}
+
+// ---- Render ----
+function draw() {
+  cx.clearRect(0, 0, W, H);
+  const bg = cx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0d1330'); bg.addColorStop(1, '#070b18');
+  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+
+  const C = chamber();
+
+  // Ambient glow tinted by temperature
+  const Tn = (sim.T - T_MIN) / (T_MAX - T_MIN);
+  const glow = cx.createRadialGradient(W/2, H/2, 60, W/2, H/2, Math.max(W, H) * .6);
+  const hot = `rgba(251,146,60,${.10 * Tn})`, cold = `rgba(125,211,252,${.10 * (1 - Tn)})`;
+  glow.addColorStop(0, Tn > .5 ? hot : cold); glow.addColorStop(1, 'transparent');
+  cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
+
+  // Chamber
+  cx.fillStyle = 'rgba(255,255,255,.03)';
+  cx.strokeStyle = 'rgba(255,255,255,.22)'; cx.lineWidth = 2;
+  cx.beginPath(); cx.roundRect(C.x, C.y, C.w, C.h, 18); cx.fill(); cx.stroke();
+
+  // Heating/cooling glow at chamber base
+  if (sim.heating) {
+    const g = cx.createLinearGradient(0, C.y + C.h, 0, C.y + C.h - 90);
+    g.addColorStop(0, 'rgba(251,146,60,.45)'); g.addColorStop(1, 'transparent');
+    cx.fillStyle = g; cx.fillRect(C.x, C.y + C.h - 90, C.w, 90);
+    drawFlames(C);
+  }
+  if (sim.cooling) {
+    const g = cx.createLinearGradient(0, C.y, 0, C.y + 90);
+    g.addColorStop(0, 'rgba(125,211,252,.4)'); g.addColorStop(1, 'transparent');
+    cx.fillStyle = g; cx.fillRect(C.x, C.y, C.w, 90);
+  }
+
+  // Particles
+  for (const p of sim.particles) {
+    const col = p.state === 0 ? '#7dd3fc' : p.state === 1 ? '#22d3ee' : '#fb923c';
+    cx.beginPath(); cx.arc(p.x, p.y, p.state === 2 ? 5 : 6.5, 0, Math.PI * 2);
+    cx.fillStyle = col;
+    cx.shadowColor = col; cx.shadowBlur = p.state === 2 ? 10 : 5;
+    cx.fill();
+  }
+  cx.shadowBlur = 0;
+  // bonds between neighboring solid particles (crystal look)
+  cx.strokeStyle = 'rgba(125,211,252,.25)'; cx.lineWidth = 1.5;
+  const solids = sim.particles.filter(p => p.state === 0);
+  for (let i = 0; i < solids.length; i++) {
+    for (let j = i + 1; j < solids.length; j++) {
+      const a = solids[i], b = solids[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < C.w / 9) { cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.stroke(); }
+    }
+  }
+
+  // Plateau flash label
+  if (sim.flash > 0 && (stateName() === 'MELTING' || stateName() === 'BOILING')) {
+    cx.fillStyle = 'rgba(244,114,182,.95)'; cx.font = '800 15px sans-serif'; cx.textAlign = 'center';
+    cx.fillText('⚡ ENERGY → BREAKING BONDS, NOT SPEED', W / 2, C.y - 14);
+  }
+
+  drawThermometer(C);
+  drawPressure(C);
+}
+
+function drawFlames(C) {
+  const t = performance.now() / 140;
+  cx.save();
+  for (let i = 0; i < 7; i++) {
+    const fx = C.x + C.w * (i + .5) / 7;
+    const h = 16 + Math.sin(t + i * 1.7) * 7;
+    cx.beginPath();
+    cx.moveTo(fx - 8, C.y + C.h + 10);
+    cx.quadraticCurveTo(fx, C.y + C.h + 10 - h * 2, fx + 8, C.y + C.h + 10);
+    cx.fillStyle = `rgba(251,${146 + Math.sin(t + i) * 40 | 0},60,.85)`;
+    cx.fill();
+  }
+  cx.restore();
+}
+
+function drawThermometer(C) {
+  const x = C.x - 56, y0 = C.y + 10, y1 = C.y + C.h - 26;
+  // tube
+  cx.strokeStyle = 'rgba(255,255,255,.25)'; cx.lineWidth = 14; cx.lineCap = 'round';
+  cx.beginPath(); cx.moveTo(x, y0); cx.lineTo(x, y1); cx.stroke();
+  // mercury
+  const Tn = Math.max(0, Math.min(1, (sim.T - T_MIN) / (T_MAX - T_MIN)));
+  const my = y1 - (y1 - y0) * Tn;
+  const grad = cx.createLinearGradient(0, y1, 0, y0);
+  grad.addColorStop(0, '#7dd3fc'); grad.addColorStop(.5, '#fbbf24'); grad.addColorStop(1, '#f43f5e');
+  cx.strokeStyle = grad; cx.lineWidth = 8;
+  cx.beginPath(); cx.moveTo(x, y1); cx.lineTo(x, my); cx.stroke();
+  // bulb
+  cx.beginPath(); cx.arc(x, y1 + 12, 11, 0, Math.PI * 2); cx.fillStyle = '#f43f5e'; cx.fill();
+  // phase-change tick marks at 0° and 100°
+  cx.font = '10px monospace'; cx.textAlign = 'right'; cx.fillStyle = 'rgba(147,160,192,.9)';
+  for (const [tc, lbl] of [[0, '0° melt'], [100, '100° boil']]) {
+    const ty = y1 - (y1 - y0) * ((tc - T_MIN) / (T_MAX - T_MIN));
+    cx.fillRect(x - 16, ty - 1, 10, 2);
+    cx.fillText(lbl, x - 20, ty + 3);
+  }
+  cx.lineCap = 'butt';
+}
+
+function drawPressure(C) {
+  // pressure gauge right of chamber — meaningful in gas phase
+  const gx = C.x + C.w + 56, gy = C.y + 54, R = 34;
+  const Tn = Math.max(0, Math.min(1, (sim.T - 100) / (T_MAX - 100)));
+  const pr = sim.boilFrac >= 1 ? .25 + .75 * Tn : sim.boilFrac * .25;
+  cx.beginPath(); cx.arc(gx, gy, R, 0, Math.PI * 2);
+  cx.fillStyle = 'rgba(255,255,255,.04)'; cx.fill();
+  cx.strokeStyle = 'rgba(255,255,255,.25)'; cx.lineWidth = 2; cx.stroke();
+  // arc scale
+  cx.beginPath(); cx.arc(gx, gy, R - 7, Math.PI * .75, Math.PI * 2.25);
+  cx.strokeStyle = 'rgba(255,255,255,.15)'; cx.lineWidth = 4; cx.stroke();
+  cx.beginPath(); cx.arc(gx, gy, R - 7, Math.PI * .75, Math.PI * (.75 + 1.5 * pr));
+  cx.strokeStyle = pr > .8 ? '#f43f5e' : '#fb923c'; cx.stroke();
+  // needle
+  const na = Math.PI * (.75 + 1.5 * pr);
+  cx.strokeStyle = '#e8ecf8'; cx.lineWidth = 2;
+  cx.beginPath(); cx.moveTo(gx, gy);
+  cx.lineTo(gx + Math.cos(na) * (R - 12), gy + Math.sin(na) * (R - 12)); cx.stroke();
+  cx.font = '10px sans-serif'; cx.textAlign = 'center'; cx.fillStyle = 'rgba(147,160,192,.9)';
+  cx.fillText('PRESSURE', gx, gy + R + 14);
+}
+
+// ---- Main loop ----
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000);
+  last = now;
+  if (!sim.msgOpen) {
+    thermoStep(dt);
+    particleStep(dt);
+    missionStep(dt);
+  }
+  sim.flash = Math.max(0, sim.flash - dt * .5);
+  syncHud();
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
